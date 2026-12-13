@@ -3,6 +3,32 @@ const Service = require("../models/Service");
 const Incident = require("../models/Incident");
 const Deployment = require("../models/Deployment");
 
+const pickUpdates = (body, allowedFields) => {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(body).filter(([field]) => allowedFields.includes(field))
+  );
+};
+
+const handleControllerError = (res, error, operation) => {
+  console.error(`${operation} failed:`, error);
+
+  if (error.name === "ValidationError" || error.name === "CastError") {
+    return res.status(400).json({ message: "Invalid request data" });
+  }
+
+  if (error.code === 11000) {
+    return res.status(409).json({
+      message: "A record with that value already exists"
+    });
+  }
+
+  return res.status(500).json({ message: "Internal server error" });
+};
+
 // DASHBOARD
 const getDashboard = async (req, res) => {
   try {
@@ -27,7 +53,7 @@ const getDashboard = async (req, res) => {
       metricsType: "Application records; infrastructure telemetry is not connected."
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Loading dashboard");
   }
 };
 
@@ -37,7 +63,7 @@ const getServices = async (req, res) => {
     const services = await Service.find({ user: req.userId });
     res.json(services);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Loading services");
   }
 };
 
@@ -49,7 +75,7 @@ const createService = async (req, res) => {
     });
     res.status(201).json(service);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleControllerError(res, error, "Creating service");
   }
 };
 
@@ -57,7 +83,15 @@ const updateService = async (req, res) => {
   try {
     const service = await Service.findOneAndUpdate(
       { _id: req.params.id, user: req.userId },
-      req.body,
+      pickUpdates(req.body, [
+        "name",
+        "description",
+        "provider",
+        "environment",
+        "status",
+        "region",
+        "endpoint"
+      ]),
       { new: true, runValidators: true }
     );
 
@@ -67,7 +101,7 @@ const updateService = async (req, res) => {
 
     res.json(service);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleControllerError(res, error, "Updating service");
   }
 };
 
@@ -84,7 +118,7 @@ const deleteService = async (req, res) => {
 
     res.json({ message: "Service deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Deleting service");
   }
 };
 
@@ -96,7 +130,7 @@ const getIncidents = async (req, res) => {
     });
     res.json(incidents);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Loading incidents");
   }
 };
 
@@ -108,13 +142,19 @@ const createIncident = async (req, res) => {
     });
     res.status(201).json(incident);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleControllerError(res, error, "Creating incident");
   }
 };
 
 const updateIncident = async (req, res) => {
   try {
-    const updates = { ...req.body };
+    const updates = pickUpdates(req.body, [
+      "title",
+      "description",
+      "severity",
+      "status",
+      "service"
+    ]);
 
     if (updates.status === "Resolved") {
       updates.resolvedAt = new Date();
@@ -132,7 +172,7 @@ const updateIncident = async (req, res) => {
 
     res.json(incident);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleControllerError(res, error, "Updating incident");
   }
 };
 
@@ -149,7 +189,7 @@ const deleteIncident = async (req, res) => {
 
     res.json({ message: "Incident deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Deleting incident");
   }
 };
 
@@ -161,7 +201,7 @@ const getDeployments = async (req, res) => {
     });
     res.json(deployments);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Loading deployments");
   }
 };
 
@@ -173,7 +213,7 @@ const createDeployment = async (req, res) => {
     });
     res.status(201).json(deployment);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleControllerError(res, error, "Creating deployment");
   }
 };
 
@@ -181,7 +221,13 @@ const updateDeployment = async (req, res) => {
   try {
     const deployment = await Deployment.findOneAndUpdate(
       { _id: req.params.id, user: req.userId },
-      req.body,
+      pickUpdates(req.body, [
+        "application",
+        "version",
+        "environment",
+        "status",
+        "deployedBy"
+      ]),
       { new: true, runValidators: true }
     );
 
@@ -191,7 +237,7 @@ const updateDeployment = async (req, res) => {
 
     res.json(deployment);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    handleControllerError(res, error, "Updating deployment");
   }
 };
 
@@ -208,7 +254,7 @@ const deleteDeployment = async (req, res) => {
 
     res.json({ message: "Deployment deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    handleControllerError(res, error, "Deleting deployment");
   }
 };
 

@@ -89,14 +89,34 @@ app.use((req, res) => {
 // ERROR HANDLER
 // ===============================
 
-app.use((error, req, res, next) => {
+const errorHandler = (error, req, res, next) => {
     console.error("API Error:", error);
 
-    res.status(500).json({
+    if (res.headersSent) {
+        return next(error);
+    }
+
+    if (error.type === "entity.parse.failed" || error.status === 400) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid request body"
+        });
+    }
+
+    if (error.type === "entity.too.large" || error.status === 413) {
+        return res.status(413).json({
+            success: false,
+            message: "Request body is too large"
+        });
+    }
+
+    return res.status(500).json({
         success: false,
         message: "Internal server error"
     });
-});
+};
+
+app.use(errorHandler);
 
 // ===============================
 // SERVER STARTUP
@@ -131,4 +151,8 @@ const startServer = async () => {
     }
 };
 
-startServer();
+if (require.main === module) {
+    startServer();
+}
+
+module.exports = { app, errorHandler, startServer };
