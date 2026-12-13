@@ -1,16 +1,14 @@
-// Load environment variables
+
 require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
 
-// Database connection
 const connectDB = require("./config/db");
 
-// Routes
 const authRoutes = require("./routes/authRoutes");
+const opsRoutes = require("./routes/opsRoutes");
 
-// Authentication Middleware
 const { protect } = require("./middleware/authMiddleware");
 
 const app = express();
@@ -29,12 +27,20 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 
 // ===============================
+// OPERATIONS ROUTES
+// All routes are protected by JWT
+// ===============================
+
+app.use("/api", opsRoutes);
+
+// ===============================
 // HOME API
 // ===============================
 
 app.get("/", (req, res) => {
     res.status(200).json({
         success: true,
+        application: "OpsPilot",
         message: "Welcome to OpsPilot API"
     });
 });
@@ -48,13 +54,16 @@ app.get("/api/health", (req, res) => {
         success: true,
         status: "Healthy",
         application: "OpsPilot",
-        database: "Connected",
+        database:
+            require("mongoose").connection.readyState === 1
+                ? "Connected"
+                : "Disconnected",
         timestamp: new Date().toISOString()
     });
 });
 
 // ===============================
-// PROTECTED API
+// PROTECTED TEST API
 // ===============================
 
 app.get("/api/protected", protect, (req, res) => {
@@ -66,24 +75,54 @@ app.get("/api/protected", protect, (req, res) => {
 });
 
 // ===============================
+// 404 HANDLER
+// ===============================
+
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        message: "API endpoint not found"
+    });
+});
+
+// ===============================
+// ERROR HANDLER
+// ===============================
+
+app.use((error, req, res, next) => {
+    console.error("API Error:", error);
+
+    res.status(500).json({
+        success: false,
+        message: "Internal server error"
+    });
+});
+
+// ===============================
 // SERVER STARTUP
 // ===============================
 
 const startServer = async () => {
     try {
-
-        // Check JWT Secret
         if (!process.env.JWT_SECRET) {
             throw new Error("JWT_SECRET is missing in .env");
         }
 
-        // Connect MongoDB
+        if (!process.env.MONGO_URI) {
+            throw new Error("MONGO_URI is missing in .env");
+        }
+
         await connectDB();
 
         const PORT = process.env.PORT || 5000;
 
         app.listen(PORT, () => {
-            console.log(`OpsPilot server running on port ${PORT}`);
+            console.log("--------------------------------");
+            console.log("       OpsPilot API Server");
+            console.log("--------------------------------");
+            console.log(`Server running on port ${PORT}`);
+            console.log("MongoDB connection established");
+            console.log("--------------------------------");
         });
 
     } catch (error) {
